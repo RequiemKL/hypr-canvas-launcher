@@ -1,0 +1,22 @@
+window {
+    background: rgba(33, 24, 32, 0.55);
+}
+
+button.app-icon {
+    background: rgba(33, 24, 32, 0.75);
+    border: 1px solid rgba(115, 228, 231, 0.25);
+    border-radius: 16px;
+    padding: 16px;
+    color: #f6eaf2;
+}
+
+button.app-icon:hover {
+    background: rgba(115, 228, 231, 0.18);
+    border-color: rgba(115, 228, 231, 0.6);
+}
+
+label.app-label {
+    color: #f6eaf2;
+    font-size: 12px;
+    margin-top: 6px;
+}
