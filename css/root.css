@@ -1,0 +1,11 @@
+window,
+window.background,
+window.csd {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+}
+
+.root-canvas {
+    background-color: rgba(33, 24, 32, 0.85);
+}

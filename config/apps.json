@@ -1,9 +1,8 @@
 {
-  "apps": [
-    { "name": "Kitty",    "exec": "kitty",    "icon": "utilities-terminal", "x": 300, "y": 300 },
-    { "name": "Firefox",  "exec": "firefox",  "icon": "firefox",            "x": 500, "y": 300 },
-    { "name": "Thunar",   "exec": "thunar",   "icon": "system-file-manager", "x": 700, "y": 300 },
-    { "name": "VSCodium", "exec": "codium",   "icon": "vscodium",           "x": 400, "y": 500 },
-    { "name": "Wifi",     "exec": "wifi-manager --toggle", "icon": "network-wireless", "x": 600, "y": 500 }
-  ]
+  "canvas": [],
+  "panel": {
+    "enabled": true,
+    "hover_zone_px": 40,
+    "height": 140
+  }
 }

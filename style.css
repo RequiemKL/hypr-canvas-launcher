@@ -1,10 +1,18 @@
-window {
-    background: rgba(33, 24, 32, 0.55);
+window,
+window.background,
+window.csd {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+}
+
+.root-canvas {
+    background-color: rgba(33, 24, 32, 0.85);
 }
 
 button.app-icon {
-    background: rgba(33, 24, 32, 0.75);
-    border: 1px solid rgba(115, 228, 231, 0.25);
+    background: transparent;
+    border: none;
     border-radius: 16px;
     padding: 16px;
     color: #f6eaf2;
@@ -12,11 +20,75 @@ button.app-icon {
 
 button.app-icon:hover {
     background: rgba(115, 228, 231, 0.18);
-    border-color: rgba(115, 228, 231, 0.6);
 }
 
 label.app-label {
     color: #f6eaf2;
     font-size: 12px;
     margin-top: 6px;
+}
+
+/* Список: через классы, которые добавлены в panel.rs */
+scrolledwindow.panel-scroll {
+    background-color: rgba(42, 32, 40, 0.96);
+    border-radius: 12px;
+    border: 1px solid rgba(115, 228, 231, 0.25);
+}
+
+listbox.panel-list {
+    background-color: transparent;
+}
+
+listboxrow.panel-row {
+    background-color: transparent;
+    border-radius: 8px;
+    margin: 1px 6px;
+}
+
+listboxrow.panel-row:hover {
+    background-color: rgba(115, 228, 231, 0.14);
+}
+
+listboxrow.panel-row:selected {
+    background-color: rgba(115, 228, 231, 0.22);
+}
+
+listboxrow.panel-row > box {
+    background-color: transparent;
+}
+
+label.panel-label {
+    color: #f6eaf2;
+    font-size: 13px;
+}
+
+/* Слайдер */
+scrollbar.vertical slider {
+    background-color: rgba(115, 228, 231, 0.35);
+    border-radius: 99px;
+    min-width: 5px;
+}
+
+scrollbar.vertical trough {
+    background-color: transparent;
+}
+
+/* Кнопка + — возвращаем как было */
+.plus-button {
+    background-color: #211820;
+    border: 2px solid #ffffff;
+    border-radius: 14px;
+    padding: 12px 64px;
+    min-height: 48px;
+}
+
+.plus-button:hover {
+    background-color: rgba(115, 228, 231, 0.25);
+    border-color: #ffffff;
+}
+
+.plus-label {
+    color: #ffffff;
+    font-size: 32px;
+    font-weight: 700;
 }

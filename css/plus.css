@@ -1,0 +1,18 @@
+.plus-button {
+    background-color: #211820;
+    border: 2px solid #ffffff;
+    border-radius: 14px;
+    padding: 12px 64px;
+    min-height: 48px;
+}
+
+.plus-button:hover {
+    background-color: rgba(115, 228, 231, 0.25);
+    border-color: #ffffff;
+}
+
+.plus-label {
+    color: #ffffff;
+    font-size: 32px;
+    font-weight: 700;
+}

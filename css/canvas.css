@@ -1,0 +1,9 @@
+.app-icon {
+    background-color: rgba(33, 24, 32, 0.01);
+    border-radius: 12px;
+    padding: 4px;
+}
+
+.app-icon:hover {
+    background-color: #ff0000;
+}

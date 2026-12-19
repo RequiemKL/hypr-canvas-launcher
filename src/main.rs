@@ -1,128 +1,120 @@
-use gtk4 as gtk;
-use gtk::prelude::*;
-use gtk::{gdk, glib, Application, ApplicationWindow, Button, CssProvider, Fixed, Image, Label, Orientation, Box};
-use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use serde::Deserialize;
-use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
+mod canvas;
+mod config;
+mod desktop;
+mod panel;
+mod plus;
+mod state;
 
-#[derive(Deserialize)]
-struct AppEntry {
-    name: String,
-    exec: String,
-    icon: String,
-    x: i32,
-    y: i32,
-}
+use iced::widget::{container, mouse_area, opaque, space, text, Column};
+use iced::{Background, Border, Color, Element, Length};
+use iced_layershell::application;
+use iced_layershell::reexport::Anchor;
+use iced_layershell::settings::{LayerShellSettings, Settings, StartMode};
 
-#[derive(Deserialize)]
-struct Config {
-    apps: Vec<AppEntry>,
-}
+use state::{Launcher, Message};
 
-fn config_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config/hypr-canvas-launcher/apps.json")
-}
-
-fn css_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config/hypr-canvas-launcher/style.css")
-}
-
-fn load_config() -> Config {
-    let path = config_path();
-    let data = match fs::read_to_string(&path) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("[warn] config not found: {} ({})", path.display(), e);
-            return Config { apps: vec![] };
-        }
-    };
-    serde_json::from_str(&data).unwrap_or_else(|e| {
-        eprintln!("[warn] config parse error: {}", e);
-        Config { apps: vec![] }
+fn main() -> Result<(), iced_layershell::Error> {
+    application(
+        Launcher::new,
+        "hypr-canvas-launcher",
+        state::update,
+        view,
+    )
+    .style(|_state, _theme| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: Color::WHITE,
     })
+    .settings(Settings {
+        layer_settings: LayerShellSettings {
+            size: Some((0, 0)),
+            exclusive_zone: -1,
+            anchor: Anchor::Left | Anchor::Right | Anchor::Top | Anchor::Bottom,
+            start_mode: StartMode::Active,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .subscription(state::subscription)
+    .run()
 }
 
-fn build_ui(app: &Application) {
-    let window = ApplicationWindow::builder()
-        .application(app)
-        .decorated(false)
-        .default_width(1920)
-        .default_height(1080)
-        .build();
+fn view(state: &Launcher) -> Element<Message> {
+    let canvas = canvas::view(state);
+    let plus = plus::view(state, &state.motion);
 
-    // layer-shell
-    window.init_layer_shell();
-    window.set_layer(Layer::Overlay);
-    window.set_anchor(Edge::Left, true);
-    window.set_anchor(Edge::Right, true);
-    window.set_anchor(Edge::Top, true);
-    window.set_anchor(Edge::Bottom, true);
-    window.set_namespace(Some("hypr-canvas-launcher"));
-    window.set_keyboard_mode(KeyboardMode::Exclusive);
+    let col = Column::new()
+        .spacing(0)
+        .push(canvas)
+        .push(space::vertical())
+        .push(plus)
+        .push(space::vertical().height(20));
 
-    // CSS
-    let provider = CssProvider::new();
-    let css = css_path();
-    if css.exists() {
-        provider.load_from_path(&css);
-    }
-    gtk::style_context_add_provider_for_display(
-        &gdk::Display::default().unwrap(),
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
-
-    let fixed = Fixed::new();
-    window.set_child(Some(&fixed));
-
-    let config = load_config();
-    for entry in config.apps {
-        let btn = Button::new();
-        btn.add_css_class("app-icon");
-
-        let vbox = Box::new(Orientation::Vertical, 4);
-        let icon = Image::from_icon_name(&entry.icon);
-        icon.set_pixel_size(64);
-        let label = Label::new(Some(&entry.name));
-        label.add_css_class("app-label");
-
-        vbox.append(&icon);
-        vbox.append(&label);
-        btn.set_child(Some(&vbox));
-
-        let exec = entry.exec.clone();
-        let win = window.clone();
-        btn.connect_clicked(move |_| {
-            let _ = Command::new("sh").arg("-c").arg(&exec).spawn();
-            win.close();
+    let root = container(col)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_theme| container::Style {
+            background: Some(Background::Color(Color::from_rgba(0.13, 0.09, 0.13, 0.85))),
+            ..Default::default()
         });
 
-        fixed.put(&btn, entry.x as f64, entry.y as f64);
-    }
-
-    // Esc → close
-    let key = gtk::EventControllerKey::new();
-    let win = window.clone();
-    key.connect_key_pressed(move |_, keyval, _, _| {
-        if keyval == gdk::Key::Escape {
-            win.close();
-            return glib::Propagation::Stop;
+    // Слой перетаскиваемой иконки (поверх всего)
+    let dragging_layer: Element<Message> = if let Some(ref id) = state.dragging {
+        // Клонируем имя, чтобы не держать заимствование cfg в возвращаемом Element
+        let app_name: Option<String> = {
+            let cfg = state.config.borrow();
+            cfg.canvas.iter().find(|c| c.id == *id).map(|c| c.name.clone())
+        };
+        if let Some(name) = app_name {
+            let x = state.drag_pos.x - state.drag_offset.x;
+            let y = state.drag_pos.y - state.drag_offset.y;
+            let ghost = container(
+                text(name).size(14).color(Color::WHITE)
+            )
+            .padding(8)
+            .style(|_theme| container::Style {
+                background: Some(Background::Color(Color::from_rgba(0.13, 0.09, 0.13, 0.9))),
+                border: Border {
+                    color: Color::from_rgba(0.45, 0.89, 0.91, 0.6),
+                    width: 2.0,
+                    radius: 12.0.into(),
+                },
+                ..Default::default()
+            });
+            iced::widget::pin(ghost).x(x).y(y).into()
+        } else {
+            container(space::horizontal()).into()
         }
-        glib::Propagation::Proceed
-    });
-    window.add_controller(key);
+    } else {
+        container(space::horizontal()).into()
+    };
 
-    window.present();
-}
+    let content: Element<Message> = if state.panel_open {
+        let panel = panel::view(state);
 
-fn main() -> glib::ExitCode {
-    let app = Application::builder()
-        .application_id("dev.furros.CanvasLauncher")
-        .build();
-    app.connect_activate(build_ui);
-    app.run()
+        // Канон iced: opaque( mouse_area( center( opaque( panel ) ) ) )
+        // Внешний opaque — ловит клики, mouse_area — цель клика по фону,
+        // внутренний opaque — стоп клики по панели
+        let background = opaque(
+            mouse_area(
+                container(
+                    opaque(panel)
+                )
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill)
+                .style(|_theme| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.02))),
+                    ..Default::default()
+                })
+            )
+            .on_press(Message::PanelBackgroundClick)
+        );
+
+        iced::widget::stack![root, background, dragging_layer].into()
+    } else {
+        iced::widget::stack![root, dragging_layer].into()
+    };
+
+    state.motion.host(content).into()
 }

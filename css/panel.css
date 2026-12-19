@@ -1,0 +1,43 @@
+.panel-scroll {
+    background-color: rgba(42, 32, 40, 0.96);
+    border-radius: 12px;
+    border: 1px solid rgba(115, 228, 231, 0.25);
+}
+
+.panel-list {
+    background-color: transparent;
+}
+
+.panel-item {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 4px 8px;
+    color: #f6eaf2;
+    min-height: 0;
+}
+
+.panel-item:hover {
+    background-color: rgba(115, 228, 231, 0.14);
+}
+
+.panel-item:active {
+    background-color: rgba(115, 228, 231, 0.22);
+}
+
+/* Цвет текста — на label внутри кнопки */
+.panel-item label,
+.panel-label {
+    color: #f6eaf2;
+    font-size: 13px;
+}
+
+scrollbar.vertical slider {
+    background-color: rgba(115, 228, 231, 0.35);
+    border-radius: 99px;
+    min-width: 5px;
+}
+
+scrollbar.vertical trough {
+    background-color: transparent;
+}
