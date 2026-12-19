@@ -31,6 +31,8 @@ pub struct Launcher {
     pub drag_origin: Option<(i32, i32)>,
     pub pressed_id: Option<String>,
     pub press_pos: iced::Point,
+    pub context_menu: Option<(String, iced::Point)>,
+    pub context_menu_pos: iced::Point,
 }
 
 impl Launcher {
@@ -57,6 +59,8 @@ impl Launcher {
             drag_origin: None,
             pressed_id: None,
             press_pos: iced::Point::ORIGIN,
+            context_menu: None,
+            context_menu_pos: iced::Point::ORIGIN,
         }
     }
 }
@@ -68,6 +72,10 @@ pub enum Message {
     IconExit(String),
     IconClick(String),
     IconPress(String),
+    IconRightClick(String, iced::Point),
+    CloseContextMenu,
+    ContextMenuChangeIcon(String),
+    ContextMenuDelete(String),
     DragMove(iced::Point),
     DragRelease,
     PlusEnter,
@@ -90,6 +98,24 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
             if state.hovered_icon.as_deref() == Some(id.as_str()) {
                 state.hovered_icon = None;
             }
+        }
+        Message::IconRightClick(id, pos) => {
+            state.context_menu = Some((id, pos));
+            state.context_menu_pos = pos;
+        }
+        Message::CloseContextMenu => {
+            state.context_menu = None;
+        }
+        Message::ContextMenuChangeIcon(id) => {
+            // TODO: диалог смены иконки (позже)
+            eprintln!("[debug] change icon for {}", id);
+            state.context_menu = None;
+        }
+        Message::ContextMenuDelete(id) => {
+            let mut cfg = state.config.borrow_mut();
+            cfg.canvas.retain(|c| c.id != id);
+            save_config(&cfg);
+            state.context_menu = None;
         }
         Message::IconPress(id) => {
             // Только запоминаем, что нажали на иконку. Драг начнётся,
@@ -262,12 +288,7 @@ pub fn subscription(_state: &Launcher) -> iced::Subscription<Message> {
         }),
         event::listen_with(|event, _status, _window| match event {
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                // DragMove для драга иконок, MouseMove для кнопки + (y-координата)
-                // Используем DragMove для драга, а MouseMove — для plus_visible
                 Some(Message::DragMove(position))
-            }
-            Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                Some(Message::MouseMove(position.y))
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                 Some(Message::DragRelease)

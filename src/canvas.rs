@@ -67,7 +67,8 @@ pub fn view<'a>(state: &'a Launcher) -> Element<'a, Message> {
         let icon_area = mouse_area(styled)
             .on_enter(Message::IconEnter(entry.id.clone()))
             .on_exit(Message::IconExit(entry.id.clone()))
-            .on_press(Message::IconPress(entry.id.clone()));
+            .on_press(Message::IconPress(entry.id.clone()))
+            .on_right_press(Message::IconRightClick(entry.id.clone(), iced::Point::ORIGIN));
 
         // Pin с Fill — limits.bounds() = размер Stack (1920x1080)
         let pinned = pin(icon_area)

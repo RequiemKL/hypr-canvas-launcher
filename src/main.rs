@@ -71,6 +71,12 @@ fn view(state: &Launcher) -> Element<Message> {
         .push(canvas_full)
         .push(plus_bottom);
 
+    // Контекстное меню (если открыто)
+    if let Some((ref id, _pos)) = state.context_menu {
+        let menu = context_menu_view(state, id);
+        stack = stack.push(menu);
+    }
+
     if state.panel_open {
         let panel = panel::view(state);
         let background_click = opaque(
@@ -93,4 +99,55 @@ fn view(state: &Launcher) -> Element<Message> {
     let content: Element<Message> = stack.into();
 
     state.motion.host(content).into()
+}
+
+fn context_menu_view<'a>(state: &'a Launcher, id: &'a str) -> Element<'a, Message> {
+    let menu_content = iced::widget::Column::new()
+        .spacing(2)
+        .push(
+            iced::widget::button(iced::widget::text("Сменить иконку").size(14))
+                .on_press(Message::ContextMenuChangeIcon(id.to_string()))
+                .width(Length::Fill)
+        )
+        .push(
+            iced::widget::button(iced::widget::text("Удалить иконку").size(14))
+                .on_press(Message::ContextMenuDelete(id.to_string()))
+                .width(Length::Fill)
+        );
+
+    let menu_box = container(menu_content)
+        .width(200)
+        .padding(8)
+        .style(|_theme| container::Style {
+            background: Some(Background::Color(Color::from_rgba(0.13, 0.09, 0.13, 0.96))),
+            border: Border {
+                color: Color::from_rgba(0.45, 0.89, 0.91, 0.5),
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            ..Default::default()
+        });
+
+    // Внешний opaque + mouse_area — клик по фону закрывает меню
+    let backdrop = opaque(
+        mouse_area(
+            container(space::horizontal())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .style(|_theme| container::Style {
+                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.01))),
+                    ..Default::default()
+                })
+        )
+        .on_press(Message::CloseContextMenu)
+    );
+
+    // Меню по центру экрана (позже — по позиции курсора)
+    let centered = container(menu_box)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill);
+
+    iced::widget::stack![backdrop, centered].into()
 }
