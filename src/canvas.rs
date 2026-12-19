@@ -1,11 +1,25 @@
-use iced::widget::{container, mouse_area, image, svg, text, Column};
-use iced::{Alignment, Background, Border, Color, Element, Length};
+use iced::widget::{container, mouse_area, image, pin, svg, text};
+use iced::{Background, Border, Color, Element, Length};
 use tux_icons::icon_fetcher::IconFetcher;
 
 use crate::state::{Launcher, Message};
 
 pub fn view<'a>(state: &'a Launcher) -> Element<'a, Message> {
-    let mut canvas = Column::new().spacing(8);
+    // Базовый слой — container с Fill и фоном
+    let full_screen = container(text(" ").size(1))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|_theme| container::Style {
+            background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.01))),
+            ..Default::default()
+        });
+
+    // Stack с ЯВНЫМ width/height Fill — ДО push
+    let mut stack = iced::widget::Stack::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(full_screen);
+
     let cfg = state.config.borrow();
     let fetcher = IconFetcher::new();
 
@@ -17,19 +31,19 @@ pub fn view<'a>(state: &'a Launcher) -> Element<'a, Message> {
         let icon_element: Element<Message> = if let Some(path) = icon_path {
             let path_str = path.to_string_lossy().to_string();
             if path_str.ends_with(".svg") {
-                svg(svg::Handle::from_path(&path_str)).width(64).height(64).into()
+                svg(svg::Handle::from_path(&path_str)).width(96).height(96).into()
             } else {
-                image(image::Handle::from_path(&path_str)).width(64).height(64).into()
+                image(image::Handle::from_path(&path_str)).width(96).height(96).into()
             }
         } else {
-            text("🔥").size(48).into()
+            text("🔥").size(72).into()
         };
 
         let styled = container(icon_element)
-            .width(96)
-            .height(96)
-            .center_x(96)
-            .center_y(96)
+            .width(144)
+            .height(144)
+            .center_x(144)
+            .center_y(144)
             .style(move |_theme| container::Style {
                 background: Some(Background::Color(if is_dragging {
                     Color::from_rgba(0.45, 0.89, 0.91, 0.35)
@@ -55,8 +69,18 @@ pub fn view<'a>(state: &'a Launcher) -> Element<'a, Message> {
             .on_exit(Message::IconExit(entry.id.clone()))
             .on_press(Message::IconPress(entry.id.clone()));
 
-        canvas = canvas.push(icon_area);
+        // Pin с Fill — limits.bounds() = размер Stack (1920x1080)
+        let pinned = pin(icon_area)
+            .x(entry.x as f32)
+            .y(entry.y as f32)
+            .width(Length::Fill)
+            .height(Length::Fill);
+
+        stack = stack.push(pinned);
     }
 
-    canvas.into()
+    container(stack)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }

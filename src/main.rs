@@ -5,7 +5,7 @@ mod panel;
 mod plus;
 mod state;
 
-use iced::widget::{container, mouse_area, opaque, space, text, Column};
+use iced::widget::{container, mouse_area, opaque, space, text};
 use iced::{Background, Border, Color, Element, Length};
 use iced_layershell::application;
 use iced_layershell::reexport::Anchor;
@@ -40,16 +40,10 @@ fn main() -> Result<(), iced_layershell::Error> {
 
 fn view(state: &Launcher) -> Element<Message> {
     let canvas = canvas::view(state);
-    let plus = plus::view(state, &state.motion);
+    let plus = plus::view(state, &state.plus_y);
 
-    let col = Column::new()
-        .spacing(0)
-        .push(canvas)
-        .push(space::vertical())
-        .push(plus)
-        .push(space::vertical().height(20));
-
-    let root = container(col)
+    // Фон слоя — container с text(" ") и Fill (имеет размер!)
+    let background = container(text(" ").size(1))
         .width(Length::Fill)
         .height(Length::Fill)
         .style(|_theme| container::Style {
@@ -57,64 +51,46 @@ fn view(state: &Launcher) -> Element<Message> {
             ..Default::default()
         });
 
-    // Слой перетаскиваемой иконки (поверх всего)
-    let dragging_layer: Element<Message> = if let Some(ref id) = state.dragging {
-        // Клонируем имя, чтобы не держать заимствование cfg в возвращаемом Element
-        let app_name: Option<String> = {
-            let cfg = state.config.borrow();
-            cfg.canvas.iter().find(|c| c.id == *id).map(|c| c.name.clone())
-        };
-        if let Some(name) = app_name {
-            let x = state.drag_pos.x - state.drag_offset.x;
-            let y = state.drag_pos.y - state.drag_offset.y;
-            let ghost = container(
-                text(name).size(14).color(Color::WHITE)
-            )
-            .padding(8)
-            .style(|_theme| container::Style {
-                background: Some(Background::Color(Color::from_rgba(0.13, 0.09, 0.13, 0.9))),
-                border: Border {
-                    color: Color::from_rgba(0.45, 0.89, 0.91, 0.6),
-                    width: 2.0,
-                    radius: 12.0.into(),
-                },
-                ..Default::default()
-            });
-            iced::widget::pin(ghost).x(x).y(y).into()
-        } else {
-            container(space::horizontal()).into()
-        }
-    } else {
-        container(space::horizontal()).into()
-    };
+    // Холст — container с Fill
+    let canvas_full = container(canvas)
+        .width(Length::Fill)
+        .height(Length::Fill);
 
-    let content: Element<Message> = if state.panel_open {
+    // Кнопка + — внизу по центру (align_y End + center_x Fill)
+    let plus_bottom = container(plus)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_y(iced::Alignment::End)
+        .center_x(Length::Fill);
+
+    // Stack с ЯВНЫМ width/height Fill — ДО push
+    let mut stack = iced::widget::Stack::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(background)
+        .push(canvas_full)
+        .push(plus_bottom);
+
+    if state.panel_open {
         let panel = panel::view(state);
-
-        // Канон iced: opaque( mouse_area( center( opaque( panel ) ) ) )
-        // Внешний opaque — ловит клики, mouse_area — цель клика по фону,
-        // внутренний opaque — стоп клики по панели
-        let background = opaque(
+        let background_click = opaque(
             mouse_area(
-                container(
-                    opaque(panel)
-                )
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|_theme| container::Style {
-                    background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.02))),
-                    ..Default::default()
-                })
+                container(opaque(panel))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .style(|_theme| container::Style {
+                        background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.02))),
+                        ..Default::default()
+                    })
             )
             .on_press(Message::PanelBackgroundClick)
         );
+        stack = stack.push(background_click);
+    }
 
-        iced::widget::stack![root, background, dragging_layer].into()
-    } else {
-        iced::widget::stack![root, dragging_layer].into()
-    };
+    let content: Element<Message> = stack.into();
 
     state.motion.host(content).into()
 }

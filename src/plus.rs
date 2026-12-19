@@ -1,11 +1,12 @@
-use iced::widget::{container, mouse_area, space};
+use iced::widget::{container, mouse_area, pin, space};
 use iced::{Alignment, Background, Border, Color, Element, Length};
-use iced_animate::widget::sized;
-use iced_animate::{curves::SMOOTH, key, Motion};
+use iced_anim::animation::animation;
+use iced_anim::transition::Easing;
+use iced_anim::Animated;
 
 use crate::state::{Launcher, Message};
 
-pub fn view<'a>(state: &'a Launcher, motion: &'a Motion) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a Launcher, plus_y: &'a Animated<f32>) -> Element<'a, Message> {
     let h_bar = container(space::horizontal())
         .width(24)
         .height(4)
@@ -20,7 +21,6 @@ pub fn view<'a>(state: &'a Launcher, motion: &'a Motion) -> Element<'a, Message>
             background: Some(Background::Color(Color::from_rgb(0.96, 0.92, 0.95))),
             ..Default::default()
         });
-    // Центрируем каждый слой в 24x24, чтобы stack наложил их крестом
     let h_bar_centered = container(h_bar).width(24).height(24).center_x(24).center_y(24);
     let v_bar_centered = container(v_bar).width(24).height(24).center_x(24).center_y(24);
     let cross = iced::widget::stack![h_bar_centered, v_bar_centered]
@@ -51,22 +51,21 @@ pub fn view<'a>(state: &'a Launcher, motion: &'a Motion) -> Element<'a, Message>
         .on_exit(Message::PlusExit)
         .on_press(Message::PlusClick);
 
-    // Анимируемое смещение по Y: 0 (видна) → 56 (скрыта)
-    let anim_y = motion.to(
-        key!("plus_y"),
-        SMOOTH,
-        if state.plus_visible { 0.0 } else { 56.0 },
-    );
+    // animation() оборачивает Pin — Animation разрешает Animated<f32> внутри layout/draw
+    // и эмитит Event для обновления состояния
+    let animated_pin = animation(
+        plus_y,
+        pin(plus_area)
+            .x(960.0 - 120.0)
+            .y(*plus_y.value())  // временное значение для layout
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .on_update(Message::UpdatePlusY);
 
-    // sized() с offset_y — сдвигает отрисовку, не меняя layout
-    let animated = sized(plus_area)
-        .offset_y(anim_y);
-
-    // Обрезаем снизу, чтобы кнопка "уезжала" за край
-    container(animated)
+    container(animated_pin)
         .width(Length::Fill)
-        .height(Length::Fixed(56.0))
-        .center_x(Length::Fill)
+        .height(Length::Fill)
         .clip(true)
         .into()
 }

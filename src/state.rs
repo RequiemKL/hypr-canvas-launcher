@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use crate::config::{load_config, save_config, CanvasApp, Config};
 use iced_animate::Motion;
+use iced_anim::{Animated, Event as AnimEvent};
+use iced_anim::transition::Easing;
 use crate::desktop::{scan_desktop_apps, DesktopApp};
 
 pub struct Launcher {
@@ -22,9 +24,13 @@ pub struct Launcher {
     pub panel_open: bool,
     pub plus_visible: bool,
     pub plus_animation: Animation<bool>,
+    pub plus_y: Animated<f32>,
     pub dragging: Option<String>,
     pub drag_pos: iced::Point,
     pub drag_offset: iced::Vector,
+    pub drag_origin: Option<(i32, i32)>,
+    pub pressed_id: Option<String>,
+    pub press_pos: iced::Point,
 }
 
 impl Launcher {
@@ -40,6 +46,7 @@ impl Launcher {
             hovered_row: None,
             panel_open: false,
             plus_visible: false,
+            plus_y: Animated::transition(1080.0, Easing::EASE),
             plus_animation: Animation::new(false)
                 .duration(Duration::from_millis(200))
                 .easing(animation::Easing::EaseOut)
@@ -47,6 +54,9 @@ impl Launcher {
             dragging: None,
             drag_pos: iced::Point::ORIGIN,
             drag_offset: iced::Vector::ZERO,
+            drag_origin: None,
+            pressed_id: None,
+            press_pos: iced::Point::ORIGIN,
         }
     }
 }
@@ -69,6 +79,7 @@ pub enum Message {
     PanelBackgroundClick,
     MouseMove(f32),
     Tick,
+    UpdatePlusY(AnimEvent<f32>),
     Close,
 }
 
@@ -81,37 +92,97 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
             }
         }
         Message::IconPress(id) => {
-            // Запоминаем, какую иконку тащим, и смещение курсора
-            let cfg = state.config.borrow();
-            if let Some(app) = cfg.canvas.iter().find(|c| c.id == id) {
-                state.dragging = Some(id);
-                state.drag_offset = iced::Vector::new(
-                    state.drag_pos.x - app.x as f32,
-                    state.drag_pos.y - app.y as f32,
-                );
-            }
+            // Только запоминаем, что нажали на иконку. Драг начнётся,
+            // когда курсор сдвинется больше чем на 8px (см. DragMove).
+            state.pressed_id = Some(id);
+            state.press_pos = state.drag_pos;
         }
         Message::DragMove(pos) => {
             state.drag_pos = pos;
+            // Обновляем plus_visible по y-координате
+            let y = pos.y;
+            let should_show = y >= 1080.0 - 40.0;
+            if should_show != state.plus_visible {
+                state.plus_visible = should_show;
+                state.plus_y.set_target(if should_show { 1024.0 } else { 1080.0 });
+            }
+            if y < 1080.0 - 80.0 && state.plus_visible {
+                state.plus_visible = false;
+                state.plus_y.set_target(1080.0);
+            }
+
+            // Если есть нажатая иконка, но драг ещё не начат — проверяем порог 8px
+            if let Some(ref id) = state.pressed_id {
+                if state.dragging.is_none() {
+                    let dx = pos.x - state.press_pos.x;
+                    let dy = pos.y - state.press_pos.y;
+                    if dx * dx + dy * dy > 64.0 {
+                        // Порог пройден — начинаем драг
+                        state.dragging = Some(id.clone());
+                        let cfg = state.config.borrow();
+                        if let Some(app) = cfg.canvas.iter().find(|c| c.id == *id) {
+                            state.drag_origin = Some((app.x, app.y));
+                            state.drag_offset = iced::Vector::new(
+                                pos.x - app.x as f32,
+                                pos.y - app.y as f32,
+                            );
+                        }
+                    }
+                }
+            }
+
+            // Если тащим — обновляем позицию для отрисовки
+            if let Some(ref id) = state.dragging {
+                let mut cfg = state.config.borrow_mut();
+                if let Some(app) = cfg.canvas.iter_mut().find(|c| c.id == *id) {
+                    let nx = (pos.x - state.drag_offset.x).max(0.0) as i32;
+                    let ny = (pos.y - state.drag_offset.y).max(0.0) as i32;
+                    app.x = nx;
+                    app.y = ny;
+                }
+            }
         }
         Message::DragRelease => {
+            // Если драг не начался, но была нажата иконка — это КЛИК
+            if state.dragging.is_none() {
+                if let Some(id) = state.pressed_id.take() {
+                    // Запускаем приложение
+                    let exec = {
+                        let cfg = state.config.borrow();
+                        cfg.canvas.iter().find(|c| c.id == id).map(|c| c.exec.clone())
+                    };
+                    if let Some(exec) = exec {
+                        let _ = std::process::Command::new("sh").arg("-c").arg(&exec).spawn();
+                        return iced::exit();
+                    }
+                }
+                return Task::none();
+            }
+
             if let Some(id) = state.dragging.take() {
                 let new_x = (state.drag_pos.x - state.drag_offset.x).max(0.0) as i32;
                 let new_y = (state.drag_pos.y - state.drag_offset.y).max(0.0) as i32;
 
-                // Сначала проверяем коллизию по immutable borrow
                 let collides = {
                     let cfg = state.config.borrow();
                     cfg.canvas.iter().any(|other| {
                         if other.id == id { return false; }
                         let dx = (new_x - other.x).abs();
                         let dy = (new_y - other.y).abs();
-                        dx < 96 && dy < 96
+                        dx < 144 && dy < 144
                     })
                 };
 
-                // Если не пересекается — мутируем
-                if !collides {
+                if collides {
+                    // Откат к оригинальной позиции
+                    if let Some((ox, oy)) = state.drag_origin.take() {
+                        let mut cfg = state.config.borrow_mut();
+                        if let Some(app) = cfg.canvas.iter_mut().find(|c| c.id == id) {
+                            app.x = ox;
+                            app.y = oy;
+                        }
+                    }
+                } else {
                     let mut cfg = state.config.borrow_mut();
                     if let Some(app) = cfg.canvas.iter_mut().find(|c| c.id == id) {
                         app.x = new_x;
@@ -119,7 +190,9 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
                         save_config(&cfg);
                     }
                 }
+                state.drag_origin = None;
             }
+            state.pressed_id = None;
         }
         Message::IconClick(id) => {
             let exec = {
@@ -158,10 +231,11 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
             }
         }
         Message::MouseMove(y) => {
+            eprintln!("[debug] MouseMove y={}, plus_visible={}", y, state.plus_visible);
             let should_show = y >= 1080.0 - 40.0;
             if should_show != state.plus_visible {
                 state.plus_visible = should_show;
-                state.plus_animation = state.plus_animation.clone().go(should_show, Instant::now());
+                state.plus_y.set_target(if should_show { 1024.0 } else { 1080.0 });
             }
             if y < 1080.0 - 80.0 && state.plus_visible {
                 state.plus_visible = false;
@@ -169,6 +243,7 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
             }
         }
         Message::PanelBackgroundClick => state.panel_open = false,
+        Message::UpdatePlusY(event) => state.plus_y.update(event),
         Message::Tick => {}
         Message::Close => return iced::exit(),
         _ => {}
@@ -178,7 +253,6 @@ pub fn update(state: &mut Launcher, message: Message) -> Task<Message> {
 
 pub fn subscription(_state: &Launcher) -> iced::Subscription<Message> {
     iced::Subscription::batch([
-        iced::window::frames().map(|_| Message::Tick),
         keyboard::listen().filter_map(|event| match event {
             keyboard::Event::KeyPressed { key, .. } => match key {
                 Key::Named(keyboard::key::Named::Escape) => Some(Message::Close),
@@ -188,7 +262,12 @@ pub fn subscription(_state: &Launcher) -> iced::Subscription<Message> {
         }),
         event::listen_with(|event, _status, _window| match event {
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                // DragMove для драга иконок, MouseMove для кнопки + (y-координата)
+                // Используем DragMove для драга, а MouseMove — для plus_visible
                 Some(Message::DragMove(position))
+            }
+            Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                Some(Message::MouseMove(position.y))
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                 Some(Message::DragRelease)
